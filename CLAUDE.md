@@ -20,17 +20,17 @@ docker compose --profile cpu build
 
 **GPU Mode (requires NVIDIA GPU + Container Toolkit):**
 ```bash
-docker compose run --rm whisper-gpu whisper audio-file.mp3 --device cuda --model turbo --language Italian --output_dir /app --output_format txt
+docker compose run --rm whisper-gpu whisper audio-file.mp3 --output_format txt
 ```
 
 **CPU Mode:**
 ```bash
-docker compose run --rm whisper-cpu whisper audio-file.mp3 --model turbo --language Italian --output_dir /app --output_format txt
+docker compose run --rm whisper-cpu whisper audio-file.mp3 --output_format txt
 ```
 
 **Direct Docker (GPU):**
 ```bash
-docker run --gpus all -v ./models:/root/.cache/whisper -v ./audio-files:/app openai-whisper whisper audio-file.mp3 --device cuda --model turbo
+docker run --gpus all -v ./models:/root/.cache/whisper -v ./audio-files:/app openai-whisper whisper audio-file.mp3 --output_format txt
 ```
 
 ## Batch Scripts
