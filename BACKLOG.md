@@ -7,8 +7,8 @@ Dalla review del progetto del 2026-07-05. Fatti (in attesa di commit/push): LICE
 ### Priorità media
 - [x] Variante immagine CPU-only: `ARG TORCH_VARIANT=cpu` (torch da `https://download.pytorch.org/whl/cpu`) → immagine da ~13 GB a ~3,5 GB, tag `:cpu` e `:cpu-<data>` su GHCR — fatto 2026-07-05
 - [x] Test end-to-end in CI: trascrizione reale con modello `tiny` su audio parlato generato con espeak-ng, su entrambe le immagini (default e cpu) — fatto 2026-07-05
-- [ ] Smoke test dell'immagine pubblicata: step (o job) post-publish che fa `docker pull ghcr.io/manzolo/openai-whisper-docker:latest` e verifica `whisper --help`, così da validare esattamente ciò che gli utenti scaricano (manifest, label, push andato a buon fine) e non solo la build locale
-- [ ] Output come non-root: `user: "${UID}:${GID}"` nel compose (spostando la cache modelli fuori da `/root/.cache/whisper`) — oggi le trascrizioni in `audio-files/` appartengono a root sull'host
+- [x] (fatto 2026-12-13) Smoke test dell'immagine pubblicata: step (o job) post-publish che fa `docker pull ghcr.io/manzolo/openai-whisper-docker:latest` e verifica `whisper --help`, così da validare esattamente ciò che gli utenti scaricano (manifest, label, push andato a buon fine) e non solo la build locale
+- [x] (fatto 2026-12-13: `ENV HOME=/root` e cache scrivibile nell'immagine, `--user` nel README e di default nello script bash) Output come non-root: `user: "${UID}:${GID}"` nel compose (spostando la cache modelli fuori da `/root/.cache/whisper`) — oggi le trascrizioni in `audio-files/` appartengono a root sull'host
 
 ### Priorità bassa
 - [ ] `ENTRYPOINT ["whisper"]` al posto di `CMD` per non ripetere `whisper` nei comandi (breaking change: aggiornare README/CLAUDE.md insieme)

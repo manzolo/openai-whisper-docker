@@ -7,13 +7,16 @@
 # Environment variables (all optional):
 #   INPUT_DIR         folder with the media files      (default: ./audio-files)
 #   MODEL_CACHE_DIR   Whisper model cache              (default: ./models)
-#   IMAGE_NAME        Docker image (default: openai-whisper, built from this repo if missing;
-#                     a name with a registry, e.g. ghcr.io/…, is pulled instead)
+#   IMAGE_NAME        Docker image (default: the published one, ghcr.io/manzolo/openai-whisper-docker,
+#                     :cpu or with GPUS :latest; a name without a registry, e.g.
+#                     openai-whisper, is built from this repo if missing)
 #   MODEL             Whisper model                    (default: small)
 #   WHISPER_LANGUAGE  spoken language, e.g. Italian    (default: auto-detect)
 #   OUTPUT_FORMAT     txt, vtt, srt, tsv, json or all  (default: txt)
 #   MAX_PARALLEL      files transcribed at once        (default: 1)
 #   GPUS              passed to `docker run --gpus`, e.g. all (default: none, CPU)
+#   CONTAINER_USER    user the container runs as        (default: you, so that the
+#                     transcripts are yours; 0:0 = root)
 #
 # A file is skipped when its transcript already exists, or when another run is
 # working on it (<name>.whisper-lock directory next to it).
@@ -33,12 +36,18 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 input_dir="${INPUT_DIR:-"$script_dir/audio-files"}"
 model_cache_dir="${MODEL_CACHE_DIR:-"$script_dir/models"}"
 default_max_parallel=1
-image_name="${IMAGE_NAME:-openai-whisper}"
 model="${MODEL:-small}"
 language="${WHISPER_LANGUAGE:-}"
 output_format="${OUTPUT_FORMAT:-txt}"
 max_parallel="${MAX_PARALLEL:-$default_max_parallel}"
 gpus="${GPUS:-}"
+published_image="ghcr.io/manzolo/openai-whisper-docker"
+if [[ -n "$gpus" ]]; then
+  image_name="${IMAGE_NAME:-$published_image:latest}"
+else
+  image_name="${IMAGE_NAME:-$published_image:cpu}"
+fi
+container_user="${CONTAINER_USER:-$(id -u):$(id -g)}"
 
 docker_gpu_args=()
 if [[ -n "$gpus" ]]; then
@@ -101,6 +110,7 @@ fi
 echo "Output format: $output_format"
 echo "Max parallel jobs: $max_parallel"
 echo "GPUs: ${gpus:-none (CPU)}"
+echo "Docker image: $image_name"
 echo "Script started at: $script_started_at"
 
 if ! docker image inspect "$image_name" >/dev/null 2>&1; then
@@ -110,6 +120,20 @@ if ! docker image inspect "$image_name" >/dev/null 2>&1; then
   else
     echo "Building Docker image: $image_name"
     docker build -t "$image_name" "$script_dir"
+  fi
+fi
+
+# The container runs as the caller, so the transcripts are theirs. That user must be
+# able to write the model cache: an image built before this was supported cannot.
+if [[ "$container_user" != 0 && "$container_user" != 0:* ]]; then
+  if ! docker run --rm --user "$container_user" \
+    -v "$model_cache_dir:/root/.cache/whisper" \
+    "$image_name" test -w /root/.cache/whisper >/dev/null 2>&1; then
+    echo "User $container_user cannot write the model cache inside $image_name." >&2
+    echo "Either the image is too old to run as a normal user (update it: docker pull, or docker build)," >&2
+    echo "or $model_cache_dir is not writable by that user." >&2
+    echo "CONTAINER_USER=0:0 runs the container as root, as it used to." >&2
+    exit 1
   fi
 fi
 
@@ -198,7 +222,7 @@ get_media_duration_label() {
   local duration_output duration_seconds
 
   duration_output="$(
-    docker run --rm \
+    docker run --rm --user "$container_user" \
       -v "$input_dir:/app" \
       "$image_name" \
       ffprobe \
@@ -317,7 +341,7 @@ start_job() {
       whisper_args+=(--language "$language")
     fi
 
-    if docker run --rm --name "$container_name" "${docker_gpu_args[@]}" \
+    if docker run --rm --name "$container_name" --user "$container_user" "${docker_gpu_args[@]}" \
       -v "$model_cache_dir:/root/.cache/whisper" \
       -v "$input_dir:/app" \
       "$image_name" "${whisper_args[@]}"; then

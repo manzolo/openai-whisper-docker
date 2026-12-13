@@ -28,7 +28,7 @@ check() { local name="$1"; shift; if "$@"; then ok "$name"; else fail "$name"; f
 # The options of the scripts and of the fake docker: never inherited from the
 # caller's shell, or a test could write into somebody's real audio folder.
 script_vars=(INPUT_DIR MODEL_CACHE_DIR IMAGE_NAME MODEL WHISPER_LANGUAGE OUTPUT_FORMAT MAX_PARALLEL GPUS
-  FAKE_SLEEP FAKE_FAIL FAKE_SILENT FAKE_NO_IMAGE)
+  CONTAINER_USER FAKE_SLEEP FAKE_FAIL FAKE_SILENT FAKE_NO_IMAGE FAKE_OLD_IMAGE)
 clean_env=(env)
 for name in "${script_vars[@]}"; do clean_env+=( -u "$name" ); done
 
@@ -154,6 +154,16 @@ run_suite() {
 
   echo " image missing"
   new_sandbox; run_script FAKE_NO_IMAGE=1
+  check "default on CPU: the published :cpu image is pulled" \
+    test "$(log_count '^pull ghcr.io/manzolo/openai-whisper-docker:cpu$')" -eq 1
+  check "default: nothing is built" test "$(log_count '^build')" -eq 0
+  check "transcriptions run on that image" test "$(log_count ' ghcr.io/manzolo/openai-whisper-docker:cpu whisper ')" -eq 2
+  rm -rf "$work"
+  new_sandbox; run_script FAKE_NO_IMAGE=1 GPUS=all
+  check "default with GPUS: the published :latest image is pulled" \
+    test "$(log_count '^pull ghcr.io/manzolo/openai-whisper-docker:latest$')" -eq 1
+  rm -rf "$work"
+  new_sandbox; run_script FAKE_NO_IMAGE=1 IMAGE_NAME=openai-whisper
   check "local name: built" test "$(log_count '^build -t openai-whisper ')" -eq 1
   check "local name: not pulled" test "$(log_count '^pull')" -eq 0
   rm -rf "$work"
@@ -161,6 +171,28 @@ run_suite() {
   check "registry name: pulled" test "$(log_count '^pull ghcr.io/example/whisper:latest')" -eq 1
   check "registry name: not built" test "$(log_count '^build')" -eq 0
   rm -rf "$work"
+
+  if [[ "$impl" == sh ]]; then
+    echo " container user (bash script only)"
+    new_sandbox; run_script
+    check "by default the container runs as the caller" \
+      test "$(log_count "--user $(id -u):$(id -g) .* whisper ")" -eq 2
+    rm -rf "$work"
+    new_sandbox; run_script CONTAINER_USER=1234:5678
+    check "CONTAINER_USER is passed to the transcriptions" test "$(log_count '--user 1234:5678 .* whisper ')" -eq 2
+    check "and the model cache is probed once as that user" test "$(log_count '--user 1234:5678 .* test -w ')" -eq 1
+    rm -rf "$work"
+    new_sandbox; run_script CONTAINER_USER=1234:5678 FAKE_OLD_IMAGE=1
+    check "image that cannot write as that user: exit code not 0" test "$rc" -ne 0
+    check "the message says how to go on" out_has "CONTAINER_USER=0:0"
+    check "nothing is transcribed" test "$(log_count ' whisper ')" -eq 0
+    check "no lock left behind" no_locks
+    rm -rf "$work"
+    new_sandbox; run_script CONTAINER_USER=0:0 FAKE_OLD_IMAGE=1
+    check "as root the probe is skipped and the files are transcribed" out_has "Done. Processed: 2, skipped: 0, failed: 0"
+    check "root is asked for explicitly" test "$(log_count '--user 0:0 .* whisper ')" -eq 2
+    rm -rf "$work"
+  fi
 
   echo " a transcription fails"
   new_sandbox; run_script FAKE_FAIL=one.mp3

@@ -23,6 +23,15 @@ RUN if [ "$TORCH_VARIANT" = "cpu" ]; then \
 
 RUN pip install --break-system-packages openai-whisper==${WHISPER_VERSION}
 
+# Any user can run the image (docker run --user "$(id -u):$(id -g)"), so that the
+# transcripts belong to whoever launched it. A user without a passwd entry gets HOME=/
+# from Docker: HOME is fixed here so that the model cache stays at /root/.cache/whisper,
+# the path documented since the first release.
+ENV HOME=/root
+RUN mkdir -p /root/.cache/whisper \
+    && chmod 755 /root \
+    && chmod 1777 /root/.cache /root/.cache/whisper
+
 WORKDIR /app
 
 CMD ["whisper"]
