@@ -6,6 +6,7 @@
 #   FAKE_FAIL      file name whose transcription fails with an error   (default none)
 #   FAKE_SILENT    file name for which whisper exits 0 writing nothing (default none)
 #   FAKE_NO_IMAGE  1 = `docker image inspect` says the image is missing
+#   FAKE_OLD_IMAGE 1 = the image cannot write the model cache as a normal user
 echo "$*" >> "${FAKE_DOCKER_LOG:-/dev/null}"
 state="${FAKE_DOCKER_STATE:-/tmp}"
 
@@ -30,7 +31,7 @@ for arg in "$@"; do
     --name) name="$arg" ;;
   esac
   case "$arg" in
-    ffprobe|whisper) [ -z "$tool" ] && tool="$arg" ;;
+    ffprobe|whisper|test) [ -z "$tool" ] && tool="$arg" ;;
     /app/*) file="${arg#/app/}" ;;
   esac
   prev="$arg"
@@ -38,6 +39,7 @@ done
 
 case "$tool" in
   ffprobe) echo "83.4"; exit 0 ;;
+  test) [ "${FAKE_OLD_IMAGE:-0}" = 1 ] && exit 1; exit 0 ;;
   whisper)
     mkdir -p "$state/running"
     : > "$state/running/$$"

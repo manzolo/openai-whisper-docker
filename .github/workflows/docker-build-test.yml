@@ -5,8 +5,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Monthly rebuild: picks up the new Ubuntu and PyTorch releases, and tells us if they break something
   schedule:
     - cron: '0 6 1 * *'
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -46,15 +48,16 @@ jobs:
           mkdir -p e2e
           espeak-ng "the quick brown fox jumps over the lazy dog" -w e2e/test.wav
 
-      - name: End-to-end transcription test (default image, tiny model)
+      - name: End-to-end transcription test (default image, tiny model, as a normal user)
         run: |
-          docker run --rm -v "$PWD/e2e:/app" openai-whisper \
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/e2e:/app" openai-whisper \
             whisper test.wav --model tiny --language English --output_dir /app --output_format txt
           test -s e2e/test.txt
           cat e2e/test.txt
+          test "$(stat -c %u:%g e2e/test.txt)" = "$(id -u):$(id -g)"
           rm e2e/test.txt
 
-      - name: End-to-end transcription test (CPU-only image, tiny model)
+      - name: End-to-end transcription test (CPU-only image, tiny model, as root)
         run: |
           docker run --rm -v "$PWD/e2e:/app" openai-whisper:cpu \
             whisper test.wav --model tiny --language English --output_dir /app --output_format txt
@@ -72,6 +75,7 @@ jobs:
           cat batch-e2e/english.txt batch-e2e/italian.txt
           grep -qi "lazy dog" batch-e2e/english.txt
           grep -qi "buongiorno" batch-e2e/italian.txt
+          test "$(stat -c %u:%g batch-e2e/english.txt models/tiny.pt | sort -u)" = "$(id -u):$(id -g)"
           ./transcribe-audio-files.sh | tee batch-e2e.log
           grep -q "Done. Processed: 0, skipped: 2, failed: 0" batch-e2e.log
 
@@ -96,3 +100,15 @@ jobs:
           docker push "$IMAGE:$DATE"
           docker push "$IMAGE:cpu"
           docker push "$IMAGE:cpu-$DATE"
+
+      - name: Smoke test of the published images (what users pull)
+        if: github.event_name != 'pull_request'
+        run: |
+          IMAGE=ghcr.io/${{ github.repository }}
+          docker rmi "$IMAGE:latest" "$IMAGE:cpu"
+          for tag in latest cpu; do
+            docker pull "$IMAGE:$tag"
+            docker run --rm --user "$(id -u):$(id -g)" "$IMAGE:$tag" whisper --help > /dev/null
+            test "$(docker image inspect -f '{{ index .Config.Labels "org.opencontainers.image.source" }}' "$IMAGE:$tag")" \
+              = "https://github.com/${{ github.repository }}"
+          done

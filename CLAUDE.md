@@ -53,6 +53,7 @@ tests/run-tests.sh sh       # bash only
 - **docker-compose.yml**: Two service profiles (`gpu` and `cpu`) with identical volume mappings
 - **Volume mounts**:
   - `./models` → `/root/.cache/whisper` (model cache persistence)
+- **Non-root**: the image runs as any user (`--user "$(id -u):$(id -g)"`): `HOME` is fixed to `/root` and the cache is world-writable, so the mount path above stays the same. The bash batch script does it by default (`CONTAINER_USER`)
   - `./audio-files` → `/app` (working directory for input/output)
 
 ## Model Options

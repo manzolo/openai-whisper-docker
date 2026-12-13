@@ -3,8 +3,9 @@
 # Usage:  .\transcribe-audio-files.ps1
 #
 # Environment variables (all optional):
-#   IMAGE_NAME        Docker image (default: openai-whisper, built from this repo if missing;
-#                     a name with a registry, e.g. ghcr.io/..., is pulled instead)
+#   IMAGE_NAME        Docker image (default: the published one, ghcr.io/manzolo/openai-whisper-docker,
+#                     :cpu or with GPUS :latest; a name without a registry, e.g.
+#                     openai-whisper, is built from this repo if missing)
 #   MODEL             Whisper model                    (default: small)
 #   WHISPER_LANGUAGE  spoken language, e.g. Italian    (default: auto-detect)
 #   OUTPUT_FORMAT     txt, vtt, srt, tsv, json or all  (default: txt)
@@ -23,12 +24,13 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $inputDir = Join-Path $scriptDir "audio-files"
 $modelCacheDir = Join-Path $scriptDir "models"
 $defaultMaxParallel = 2
-$imageName = if ($env:IMAGE_NAME) { $env:IMAGE_NAME } else { "openai-whisper" }
 $model = if ($env:MODEL) { $env:MODEL } else { "small" }
 $language = if ($env:WHISPER_LANGUAGE) { $env:WHISPER_LANGUAGE } else { "" }
 $outputFormat = if ($env:OUTPUT_FORMAT) { $env:OUTPUT_FORMAT } else { "txt" }
 $maxParallelRaw = if ($env:MAX_PARALLEL) { $env:MAX_PARALLEL } else { $defaultMaxParallel.ToString() }
 $gpus = if ($env:GPUS) { $env:GPUS } else { "" }
+$publishedImage = "ghcr.io/manzolo/openai-whisper-docker"
+$imageName = if ($env:IMAGE_NAME) { $env:IMAGE_NAME } elseif ($gpus) { "${publishedImage}:latest" } else { "${publishedImage}:cpu" }
 if (@("txt", "vtt", "srt", "tsv", "json", "all") -notcontains $outputFormat) {
   throw "OUTPUT_FORMAT must be one of: txt, vtt, srt, tsv, json, all"
 }
@@ -137,6 +139,7 @@ Write-Host ("Language: {0}" -f $(if ($language) { $language } else { "auto-detec
 Write-Host "Output format: $outputFormat"
 Write-Host "Max parallel jobs: $maxParallel"
 Write-Host ("GPUs: {0}" -f $(if ($gpus) { $gpus } else { "none (CPU)" }))
+Write-Host "Docker image: $imageName"
 Write-Host ("Script started at: {0}" -f (Format-Timestamp -DateTime $scriptStartedAt))
 
 $imageExists = $true
