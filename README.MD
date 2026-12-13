@@ -15,45 +15,52 @@ This Docker image provides a convenient environment for running [OpenAI Whisper]
 
 ## Quick Start
 
-No build needed: the image is published on GitHub Container Registry.
-
-1. Create the two folders and put your audio files in the first one: `mkdir -p audio-files models`
-2. Run one of the commands below from the folder that contains them
-3. Find the transcript next to the audio file, in `audio-files/`
-
-**CPU:**
-```bash
-docker run --rm -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker:cpu whisper audio-file.mp3 --model turbo --language Italian --output_dir /app --output_format txt
-```
+1. Create two folders, `audio-files` and `models`, and put your audio in `audio-files`
+2. From the folder that contains them, run:
 
 **GPU:**
 ```bash
-docker run --rm --gpus all -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker:latest whisper audio-file.mp3 --device cuda --model turbo --language Italian --output_dir /app --output_format txt
+docker run --rm --gpus all -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker whisper audio-file.mp3 --output_format txt
 ```
 
-> **Note:** the first run takes a while: Whisper downloads the selected model (~1.6 GB for `turbo`, ~3 GB for `large-v3`) into `models/` before transcribing. The following runs reuse it and start right away.
+**CPU** (smaller image, slower transcription):
+```bash
+docker run --rm -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker:cpu whisper audio-file.mp3 --output_format txt
+```
+
+3. The transcript, `audio-file.txt`, appears next to the audio file
+
+The first run downloads the image and the `turbo` model (~1.6 GB, kept in `models/`); the next runs start right away. The language is detected by itself.
 
 ## Usage
 
-### Image Tags
+### Common Options
 
-| Tag | Size | Use |
-|-----|------|-----|
-| `latest` | ~13 GB | GPU (PyTorch with CUDA); works on CPU too |
-| `cpu` | ~3.5 GB | CPU only |
-| `20260705`, `cpu-20260705`, … | | A specific build, if you want to pin one |
+Add them after the file name:
 
-The images are rebuilt on every push to `main` and on the first day of every month.
+| Option | Example | Default |
+|--------|---------|---------|
+| `--language` | `--language Italian` | detected from the audio |
+| `--model` | `--model small` | `turbo` |
+| `--output_format` | `srt`, `vtt`, `txt`, `json`, `tsv` | `all`: one file per format |
+
+`docker run … whisper --help` lists all the others.
+
+| Model | Memory | |
+|-------|--------|---|
+| `tiny`, `small` | ~1-2 GB | Fast, fine on CPU, less accurate |
+| `turbo` | ~6 GB | Default: near `large-v3` accuracy, much faster |
+| `large-v3` | ~10 GB | Most accurate |
 
 ### Transcripts Owned by Your User (Linux)
 
-By default the container runs as `root`, and so the transcripts belong to `root`. Add `--user` right after `docker run` (or `docker compose run`) to have them belong to you:
+On Linux the container runs as `root`, and so do its files. To have them belong to you, add `--user "$(id -u):$(id -g)"` right after `docker run`:
 
 ```bash
-docker run --rm --user "$(id -u):$(id -g)" -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker:cpu whisper audio-file.mp3 --model turbo --output_dir /app --output_format txt
+docker run --rm --gpus all --user "$(id -u):$(id -g)" -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker whisper audio-file.mp3 --output_format txt
 ```
 
-`models/` and `audio-files/` must belong to you: if an earlier run created them as `root`, run `sudo chown -R "$(id -u):$(id -g)" models audio-files` once. On Windows and macOS, Docker Desktop already gives the files to your user.
+`models/` and `audio-files/` must be yours too: if an earlier run made them `root`'s, run `sudo chown -R "$(id -u):$(id -g)" models audio-files` once. On Windows and macOS the files are already yours.
 
 ### Batch Transcription
 
@@ -66,6 +73,16 @@ GPUS=all MODEL=turbo WHISPER_LANGUAGE=Italian ./transcribe-audio-files.sh  # GPU
 
 On Windows: `transcribe-audio-files.ps1`. All the options are in [docs/batch-transcription.md](docs/batch-transcription.md).
 
+### Image Tags
+
+| Tag | Size | |
+|-----|------|---|
+| `latest` | ~13 GB | GPU (PyTorch with CUDA); works on CPU too |
+| `cpu` | ~3.5 GB | CPU only |
+| `20260705`, `cpu-20260705`, … | | A specific build, to pin one |
+
+Rebuilt on every push to `main` and on the first day of every month.
+
 ### Build It Yourself
 
 Clone this repository, then:
@@ -75,35 +92,17 @@ docker build -t openai-whisper .                                      # GPU imag
 docker build --build-arg TORCH_VARIANT=cpu -t openai-whisper:cpu .    # CPU-only image
 ```
 
-and use `openai-whisper` (or `openai-whisper:cpu`) in place of the published name in the commands above.
-
-With Docker Compose, which builds the image and mounts `./models` and `./audio-files` for you:
+and use `openai-whisper` (or `openai-whisper:cpu`) in place of the published name. Docker Compose builds the image and mounts the two folders for you:
 
 ```bash
-docker compose run --rm whisper-gpu whisper audio-file.mp3 --device cuda --model turbo --language Italian --output_dir /app --output_format txt
-docker compose run --rm whisper-cpu whisper audio-file.mp3 --model turbo --language Italian --output_dir /app --output_format txt
+docker compose run --rm whisper-gpu whisper audio-file.mp3 --output_format txt
+docker compose run --rm whisper-cpu whisper audio-file.mp3 --output_format txt
 ```
 
-## Volume Mounts
+### Troubleshooting
 
-| Local Path | Container Path | Description |
-|------------|----------------|-------------|
-| `./models` | `/root/.cache/whisper` | Cached Whisper models (persisted between runs) |
-| `./audio-files` | `/app` | Input audio files and output transcriptions |
-
-## Models
-
-| Model | VRAM Required | Description |
-|-------|---------------|-------------|
-| `large-v3` | 10-15 GB | Most accurate, recommended for powerful GPUs |
-| `turbo` | ~8 GB | Memory-efficient, near-comparable accuracy |
-
-## Useful Commands
-
-Check GPU information:
-```bash
-docker run --rm --gpus all ghcr.io/manzolo/openai-whisper-docker:latest nvidia-smi
-```
+- **`could not select device driver "" with capabilities: [[gpu]]`**: the NVIDIA Container Toolkit is missing (see Prerequisites), or use the CPU command.
+- **Check that the container sees the GPU:** `docker run --rm --gpus all ghcr.io/manzolo/openai-whisper-docker nvidia-smi`
 
 ## License
 
