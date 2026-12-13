@@ -15,17 +15,14 @@ Dalla review del progetto del 2026-07-05. Fatti (in attesa di commit/push): LICE
 - [ ] Rimuovere `python3-venv` dal Dockerfile (installato ma mai usato) oppure usare un venv vero al posto di `--break-system-packages`
 - [ ] Deduplicare README/CLAUDE.md: README come fonte di verità, CLAUDE.md più snello
 
-## In attesa di risposta autore
+## Script di trascrizione in blocco
 
-### PR #4 — "Add start time" (LightVolk, branch `add-start-time`) — arrivata 2026-06-23
-Aggiunge script di batch transcription (`transcribe-audio-files.sh` + `.ps1`), rinomina `CLAUDE.md`→`AGENTS.md`, riscrive il README, committa file `.idea/`.
+Arrivati con la PR #4 di LightVolk (2026-06-23), entrati in `main` il 2026-12-13 con la PR #5, che ne ha
+preso solo i due script con lui come coautore; la #4 è stata chiusa rimandando alla #5. Comportamento e
+limiti noti: `docs/batch-transcription.md`. Test: `tests/run-tests.sh`.
 
-Review con commenti inline pubblicata il 2026-06-23: https://github.com/manzolo/openai-whisper-docker/pull/4#pullrequestreview-4555987029
-
-**Stato:** rilievi lasciati sulla PR + suggestion applicabili per i due blocker (review 4556028927). Aspettiamo che l'autore le applichi/risponda. Punti aperti:
-- [ ] Bug: skip "già trascritto" hardcodato su `.txt`, ignora `OUTPUT_FORMAT` (sia `.sh` che `.ps1`) — **blocker** — suggestion inviata
-- [ ] Bug: PowerShell `Wait-Job` chiamato con `$null` → crash quando tutti i file in coda sono lockati — **blocker** — suggestion inviata
-- [ ] Robustezza: PowerShell senza cleanup dei lock all'interruzione (bash ha `trap`)
-- [ ] Efficienza: probe ffprobe seriale e anticipato su tutti i file
-- [ ] Cleanup: file `.idea/*` committati e contemporaneamente in `.gitignore`
-- [ ] Scope/docs: rename `CLAUDE.md`→`AGENTS.md` e riscrittura README (perde sezione Docker Compose, GPU/NVIDIA, tabella modelli) fuori scope per il titolo; descrizione PR vuota
+Aperto:
+- [ ] Provare `transcribe-audio-files.ps1` su Windows vero (PowerShell 5.1 e 7): finora solo `pwsh` su Linux, e l'interruzione con Ctrl+C non è mai stata provata
+- [ ] Scaricamento del modello in parallelo al primo avvio (`MAX_PARALLEL` > 1 con `./models` vuota): oggi è un limite dichiarato
+- [ ] Blocco non atomico su Windows (`New-Item` non è esclusivo): oggi è un limite dichiarato
+- [ ] «Già trascritto» = il file esiste: un `all` dopo un `txt` salta, un file scritto a metà resta per buono
