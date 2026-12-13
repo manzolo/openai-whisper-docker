@@ -15,20 +15,26 @@ This Docker image provides a convenient environment for running [OpenAI Whisper]
 
 ## Quick Start
 
-1. Create two folders, `audio-files` and `models`, and put your audio in `audio-files`
-2. From the folder that contains them, run:
+**The easy way** (Linux and macOS, with git and Docker):
 
-**GPU:**
 ```bash
-docker run --rm --gpus all -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker whisper audio-file.mp3 --output_format txt
+git clone https://github.com/manzolo/openai-whisper-docker.git
+cd openai-whisper-docker
+./transcribe.sh ~/path/to/audio-file.mp3
 ```
 
-**CPU** (smaller image, slower transcription):
+The transcript, `audio-file.txt`, appears next to the audio file. The GPU is used when Docker can reach it; Whisper options go after the file name: `./transcribe.sh audio-file.mp3 --language Italian --output_format srt`.
+
+**With Docker only** (any system, Windows too): create two folders, `audio-files` and `models`, put your audio in `audio-files`, and from the folder that contains them run:
+
 ```bash
+# GPU
+docker run --rm --gpus all -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker whisper audio-file.mp3 --output_format txt
+# CPU (smaller image, slower transcription)
 docker run --rm -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app ghcr.io/manzolo/openai-whisper-docker:cpu whisper audio-file.mp3 --output_format txt
 ```
 
-3. The transcript, `audio-file.txt`, appears next to the audio file
+The transcript appears in `audio-files`, next to the audio.
 
 The first run downloads the image and the `turbo` model (~1.6 GB, kept in `models/`); the next runs start right away. The language is detected by itself.
 

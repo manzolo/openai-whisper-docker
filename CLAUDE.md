@@ -33,6 +33,10 @@ docker compose run --rm whisper-cpu whisper audio-file.mp3 --output_format txt
 docker run --gpus all -v ./models:/root/.cache/whisper -v ./audio-files:/app openai-whisper whisper audio-file.mp3 --output_format txt
 ```
 
+## Single-File Script
+
+`transcribe.sh FILE [whisper options]`: the newcomer's route. Mounts the file's folder, keeps models in `./models`, picks GPU (`docker info` lists the NVIDIA runtime) or the CPU image, runs as the caller, checks that a new transcript was written. Must keep working on the bash 3.2 of macOS. Tested in `tests/run-tests.sh single`.
+
 ## Batch Scripts
 
 `transcribe-audio-files.sh` and `transcribe-audio-files.ps1` transcribe every media file in `./audio-files`

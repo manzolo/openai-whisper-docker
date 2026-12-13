@@ -79,6 +79,13 @@ jobs:
           ./transcribe-audio-files.sh | tee batch-e2e.log
           grep -q "Done. Processed: 0, skipped: 2, failed: 0" batch-e2e.log
 
+      - name: Single-file script end to end (CPU-only image, tiny model)
+        run: |
+          mkdir -p "single e2e" && cp tests/samples/english.mp3 "single e2e/"
+          GPUS=none IMAGE_NAME=openai-whisper:cpu ./transcribe.sh "single e2e/english.mp3" --model tiny
+          grep -qi "lazy dog" "single e2e/english.txt"
+          test "$(stat -c %u "single e2e/english.txt")" = "$(id -u)"
+
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
