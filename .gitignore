@@ -6,3 +6,6 @@
 !/models/.gitkeep
 !/audio-files/.gitkeep
 
+# IDE files
+.idea/
+

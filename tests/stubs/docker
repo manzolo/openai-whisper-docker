@@ -1,0 +1,65 @@
+#!/bin/sh
+# Fake `docker` for tests/run-tests.sh: no image, no model, no GPU.
+# Every call is recorded in $FAKE_DOCKER_LOG; `docker run … whisper` writes the
+# transcript Whisper would write. State (running "containers") in $FAKE_DOCKER_STATE.
+#   FAKE_SLEEP     seconds a transcription takes                       (default 0)
+#   FAKE_FAIL      file name whose transcription fails with an error   (default none)
+#   FAKE_SILENT    file name for which whisper exits 0 writing nothing (default none)
+#   FAKE_NO_IMAGE  1 = `docker image inspect` says the image is missing
+echo "$*" >> "${FAKE_DOCKER_LOG:-/dev/null}"
+state="${FAKE_DOCKER_STATE:-/tmp}"
+
+case "$1" in
+  image) [ "${FAKE_NO_IMAGE:-0}" = 1 ] && exit 1; exit 0 ;;
+  build|pull) exit 0 ;;
+  rm)
+    # docker rm -f NAME: stop the fake container
+    for arg in "$@"; do name="$arg"; done
+    [ -f "$state/$name.pid" ] || exit 1
+    kill "$(cat "$state/$name.pid")" 2>/dev/null
+    exit 0 ;;
+  run) ;;
+  *) echo "fake docker: unexpected command: $*" >&2; exit 64 ;;
+esac
+
+dir="" tool="" file="" format="txt" name="" prev=""
+for arg in "$@"; do
+  case "$prev" in
+    -v) case "$arg" in *:/app) dir="${arg%:/app}" ;; esac ;;
+    --output_format) format="$arg" ;;
+    --name) name="$arg" ;;
+  esac
+  case "$arg" in
+    ffprobe|whisper) [ -z "$tool" ] && tool="$arg" ;;
+    /app/*) file="${arg#/app/}" ;;
+  esac
+  prev="$arg"
+done
+
+case "$tool" in
+  ffprobe) echo "83.4"; exit 0 ;;
+  whisper)
+    mkdir -p "$state/running"
+    : > "$state/running/$$"
+    count="$(find "$state/running" -type f | wc -l)"
+    [ "$count" -gt "$(cat "$state/max" 2>/dev/null || echo 0)" ] && echo "$count" > "$state/max"
+    [ -n "$name" ] && echo "$$" > "$state/$name.pid"
+
+    sleep "${FAKE_SLEEP:-0}" &
+    sleeper=$!
+    trap 'kill $sleeper 2>/dev/null; rm -f "$state/running/$$"; exit 137' TERM INT
+    wait "$sleeper"
+    rm -f "$state/running/$$" "$state/$name.pid"
+
+    if [ "$file" = "${FAKE_FAIL:-}" ]; then
+      echo "fake whisper: cannot decode $file" >&2
+      exit 1
+    fi
+    [ "$file" = "${FAKE_SILENT:-}" ] && exit 0
+    stem="${file%.*}"
+    [ "$format" = "all" ] && format="txt vtt srt tsv json"
+    for f in $format; do echo "fake transcript of $file" > "$dir/$stem.$f"; done
+    exit 0 ;;
+esac
+echo "fake docker: unexpected run: $*" >&2
+exit 64

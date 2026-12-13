@@ -19,6 +19,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Batch scripts, logic tests (bash and PowerShell, fake docker)
+        run: REQUIRE_PWSH=1 tests/run-tests.sh all
+
       - name: Build Docker image
         run: docker build -t openai-whisper .
 
@@ -47,14 +50,30 @@ jobs:
         run: |
           docker run --rm -v "$PWD/e2e:/app" openai-whisper \
             whisper test.wav --model tiny --language English --output_dir /app --output_format txt
-          test -s e2e/test.txt && cat e2e/test.txt
+          test -s e2e/test.txt
+          cat e2e/test.txt
           rm e2e/test.txt
 
       - name: End-to-end transcription test (CPU-only image, tiny model)
         run: |
           docker run --rm -v "$PWD/e2e:/app" openai-whisper:cpu \
             whisper test.wav --model tiny --language English --output_dir /app --output_format txt
-          test -s e2e/test.txt && cat e2e/test.txt
+          test -s e2e/test.txt
+          cat e2e/test.txt
+          rm e2e/test.txt
+
+      - name: Batch script end to end (CPU-only image, tiny model, English and Italian samples)
+        shell: bash
+        run: |
+          mkdir -p batch-e2e && cp tests/samples/*.mp3 batch-e2e/
+          export INPUT_DIR="$PWD/batch-e2e" IMAGE_NAME=openai-whisper:cpu MODEL=tiny
+          ./transcribe-audio-files.sh | tee batch-e2e.log
+          grep -q "Done. Processed: 2, skipped: 0, failed: 0" batch-e2e.log
+          cat batch-e2e/english.txt batch-e2e/italian.txt
+          grep -qi "lazy dog" batch-e2e/english.txt
+          grep -qi "buongiorno" batch-e2e/italian.txt
+          ./transcribe-audio-files.sh | tee batch-e2e.log
+          grep -q "Done. Processed: 0, skipped: 2, failed: 0" batch-e2e.log
 
       - name: Log in to GitHub Container Registry
         if: github.event_name != 'pull_request'
