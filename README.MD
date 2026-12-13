@@ -107,7 +107,7 @@ docker run --gpus all -it openai-whisper nvidia-smi
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE). The image bundles third-party software under its own licenses: [OpenAI Whisper](https://github.com/openai/whisper) (MIT), PyTorch (BSD-3), ffmpeg (from Ubuntu packages, LGPL/GPL), and Ubuntu.
+This project is licensed under the [MIT License](LICENSE). The image bundles third-party software under its own licenses: [OpenAI Whisper](https://github.com/openai/whisper) (MIT), PyTorch (BSD-3), ffmpeg (from Ubuntu packages, LGPL/GPL), and Ubuntu. The GPU image also contains the NVIDIA CUDA and cuDNN libraries that PyTorch depends on: they are proprietary, distributed under NVIDIA's own license terms.
 
 ## References
 
