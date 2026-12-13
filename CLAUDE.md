@@ -33,6 +33,20 @@ docker compose run --rm whisper-cpu whisper audio-file.mp3 --model turbo --langu
 docker run --gpus all -v ./models:/root/.cache/whisper -v ./audio-files:/app openai-whisper whisper audio-file.mp3 --device cuda --model turbo
 ```
 
+## Batch Scripts
+
+`transcribe-audio-files.sh` and `transcribe-audio-files.ps1` transcribe every media file in `./audio-files`
+(queue, skip of already transcribed files, `*.whisper-lock` directories against concurrent runs). Options are
+environment variables, documented in the README. The two scripts must stay equivalent: `tests/run-tests.sh`
+runs the same scenarios on both against a fake `docker` (`tests/stubs/docker`); CI also runs the bash one
+for real on the CPU image, on the two recordings in `tests/samples/`. Behaviour and known limits:
+`docs/batch-transcription.md`. A change to one script goes into the other too, with its scenario in the tests.
+
+```bash
+tests/run-tests.sh          # bash + PowerShell (PowerShell skipped if pwsh is missing)
+tests/run-tests.sh sh       # bash only
+```
+
 ## Architecture
 
 - **Dockerfile**: Ubuntu 24.04 base with Python 3, pip, ffmpeg, and openai-whisper package

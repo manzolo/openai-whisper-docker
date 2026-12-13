@@ -73,6 +73,17 @@ docker run --gpus all -it -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-
 docker run -it -v ${PWD}/models:/root/.cache/whisper -v ${PWD}/audio-files:/app openai-whisper whisper audio-file.mp3 --model turbo --language Italian --output_dir /app --output_format txt
 ```
 
+### Batch Transcription
+
+Transcribe every audio/video file in `./audio-files` in one go; files already transcribed are skipped:
+
+```bash
+./transcribe-audio-files.sh                                              # CPU
+GPUS=all MODEL=turbo WHISPER_LANGUAGE=Italian ./transcribe-audio-files.sh  # GPU
+```
+
+On Windows: `transcribe-audio-files.ps1`. All the options are in [docs/batch-transcription.md](docs/batch-transcription.md).
+
 ## Volume Mounts
 
 | Local Path | Container Path | Description |
