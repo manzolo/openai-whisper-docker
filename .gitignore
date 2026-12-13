@@ -6,6 +6,10 @@
 !/models/.gitkeep
 !/audio-files/.gitkeep
 
+# Transcripts of the samples (README quick start); the samples stay tracked
+/tests/samples/*
+!/tests/samples/*.mp3
+
 # IDE files
 .idea/
 
