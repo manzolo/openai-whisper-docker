@@ -20,10 +20,12 @@ This Docker image provides a convenient environment for running [OpenAI Whisper]
 ```bash
 git clone https://github.com/manzolo/openai-whisper-docker.git
 cd openai-whisper-docker
-./transcribe.sh ~/path/to/audio-file.mp3
+./transcribe.sh tests/samples/english.mp3     # two 3-second samples: try them first
+./transcribe.sh tests/samples/italian.mp3
+./transcribe.sh ~/path/to/audio-file.mp3      # then your own file
 ```
 
-The transcript, `audio-file.txt`, appears next to the audio file. The GPU is used when Docker can reach it; Whisper options go after the file name: `./transcribe.sh audio-file.mp3 --language Italian --output_format srt`.
+The transcript appears next to the audio file, with `.txt` in place of `.mp3`. For the samples: "The quick brown fox jumps over the lazy dog." and "Buongiorno, questa è una prova di trascrizione in italiano." (the language is detected by itself). The GPU is used when Docker can reach it; Whisper options go after the file name: `./transcribe.sh audio-file.mp3 --language Italian --output_format srt`.
 
 **With Docker only** (any system, Windows too): create two folders, `audio-files` and `models`, put your audio in `audio-files`, and from the folder that contains them run:
 
