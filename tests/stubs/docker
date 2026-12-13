@@ -7,12 +7,14 @@
 #   FAKE_SILENT    file name for which whisper exits 0 writing nothing (default none)
 #   FAKE_NO_IMAGE  1 = `docker image inspect` says the image is missing
 #   FAKE_OLD_IMAGE 1 = the image cannot write the model cache as a normal user
+#   FAKE_GPU       1 = `docker info` lists the NVIDIA runtime
 echo "$*" >> "${FAKE_DOCKER_LOG:-/dev/null}"
 state="${FAKE_DOCKER_STATE:-/tmp}"
 
 case "$1" in
   image) [ "${FAKE_NO_IMAGE:-0}" = 1 ] && exit 1; exit 0 ;;
   build|pull) exit 0 ;;
+  info) if [ "${FAKE_GPU:-0}" = 1 ]; then echo '{"nvidia":{},"runc":{}}'; else echo '{"runc":{}}'; fi; exit 0 ;;
   rm)
     # docker rm -f NAME: stop the fake container
     for arg in "$@"; do name="$arg"; done

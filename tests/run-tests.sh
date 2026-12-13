@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# Tests for transcribe-audio-files.sh and transcribe-audio-files.ps1.
+# Tests for transcribe-audio-files.sh, transcribe-audio-files.ps1 and transcribe.sh.
 # They exercise the batch logic (queue, skip, locks, failures, exit codes) against
 # a fake `docker` (tests/stubs/docker): no image needed, a few seconds per script.
 # The same scenarios run on both scripts, except the interruption one (bash only).
 #
-# Usage:  tests/run-tests.sh [sh|ps1|all]      (default: all)
+# Usage:  tests/run-tests.sh [sh|ps1|single|all]      (default: all)
 # The ps1 tests need PowerShell (`pwsh`): without it they are skipped, or fail
 # when REQUIRE_PWSH=1.
 
@@ -28,7 +28,7 @@ check() { local name="$1"; shift; if "$@"; then ok "$name"; else fail "$name"; f
 # The options of the scripts and of the fake docker: never inherited from the
 # caller's shell, or a test could write into somebody's real audio folder.
 script_vars=(INPUT_DIR MODEL_CACHE_DIR IMAGE_NAME MODEL WHISPER_LANGUAGE OUTPUT_FORMAT MAX_PARALLEL GPUS
-  CONTAINER_USER FAKE_SLEEP FAKE_FAIL FAKE_SILENT FAKE_NO_IMAGE FAKE_OLD_IMAGE)
+  CONTAINER_USER FAKE_SLEEP FAKE_FAIL FAKE_SILENT FAKE_NO_IMAGE FAKE_OLD_IMAGE FAKE_GPU)
 clean_env=(env)
 for name in "${script_vars[@]}"; do clean_env+=( -u "$name" ); done
 
@@ -264,9 +264,90 @@ run_suite() {
   fi
 }
 
-case "$which" in sh|ps1|all) ;; *) echo "usage: $0 [sh|ps1|all]" >&2; exit 2 ;; esac
+case "$which" in sh|ps1|single|all) ;; *) echo "usage: $0 [sh|ps1|single|all]" >&2; exit 2 ;; esac
+
+# --- transcribe.sh: one file ---------------------------------------------------
+run_single() {
+  "${clean_env[@]}" PATH="$repo/tests/stubs:$PATH" "$@" > "$work/out" 2>&1
+  rc=$?
+}
+
+single_suite() {
+  echo "== transcribe.sh"
+  local s="$repo/transcribe.sh" me; me="$(id -u):$(id -g)"
+
+  echo " no argument"
+  new_sandbox; run_single bash "$s"
+  check "exit code 2" test "$rc" -eq 2
+  check "usage shown" out_has "Usage:  ./transcribe.sh FILE"
+  check "usage shown whole" out_has "IMAGE_NAME  Docker image"
+  rm -rf "$work"
+
+  echo " file not found"
+  new_sandbox; run_single bash "$s" "$work/nope.mp3"
+  check "exit code not 0" test "$rc" -ne 0
+  check "says so" out_has "File not found"
+  check "docker not started" test "$(log_count 'run ')" -eq 0
+  rm -rf "$work"
+
+  echo " plain run, no GPU in Docker"
+  new_sandbox; run_single bash "$s" "$work/audio-files/one.mp3"
+  check "exit code 0" test "$rc" -eq 0
+  check "one.txt next to the file" has_file one.txt
+  check "CPU image, txt, no FP16" test "$(log_count ' ghcr.io/manzolo/openai-whisper-docker:cpu whisper /app/one.mp3 --output_format txt --fp16 False$')" -eq 1
+  check "no --gpus" test "$(log_count '--gpus')" -eq 0
+  check "runs as the caller" test "$(log_count "--user $me ")" -eq 1
+  check "the file's folder is mounted" test "$(log_count "-v $work/audio-files:/app ")" -eq 1
+  check "the done line names the transcript" out_has "$work/audio-files/one.txt"
+  rm -rf "$work"
+
+  echo " GPU available"
+  new_sandbox; run_single FAKE_GPU=1 bash "$s" "$work/audio-files/one.mp3"
+  check "--gpus all on the :latest image" test "$(log_count '--gpus all .* ghcr.io/manzolo/openai-whisper-docker:latest whisper ')" -eq 1
+  check "FP16 left alone on GPU" test "$(log_count 'fp16')" -eq 0
+  rm -rf "$work"
+  new_sandbox; run_single FAKE_GPU=1 GPUS=none bash "$s" "$work/audio-files/one.mp3"
+  check "GPUS=none forces the CPU image" test "$(log_count '--gpus')" -eq 0
+  check "on :cpu" test "$(log_count ':cpu whisper ')" -eq 1
+  rm -rf "$work"
+
+  echo " whisper options"
+  new_sandbox; run_single bash "$s" "$work/audio-files/one.mp3" --language Italian --output_format srt
+  check "passed on" test "$(log_count 'whisper /app/one.mp3 --fp16 False --language Italian --output_format srt$')" -eq 1
+  check "the default txt is dropped" test "$(log_count 'output_format txt')" -eq 0
+  check "one.srt written, checked as the transcript" has_file one.srt
+  check "exit code 0" test "$rc" -eq 0
+  rm -rf "$work"
+
+  echo " file in another folder, name with spaces, called from elsewhere"
+  new_sandbox; mkdir -p "$work/my music"; : > "$work/my music/my talk 'x'.m4a"
+  (cd / && run_single bash "$s" "$work/my music/my talk 'x'.m4a")
+  check "transcript next to it" test -s "$work/my music/my talk 'x'.txt"
+  check "models stay in the repo" test "$(log_count "-v $repo/models:/root/.cache/whisper ")" -eq 1
+  rm -rf "$work"
+
+  echo " failures"
+  new_sandbox; run_single FAKE_FAIL=one.mp3 bash "$s" "$work/audio-files/one.mp3"
+  check "whisper error: exit code not 0" test "$rc" -ne 0
+  check "whisper's message shown" out_has "fake whisper: cannot decode one.mp3"
+  rm -rf "$work"
+  new_sandbox; echo old > "$work/audio-files/one.txt"; touch -d '1 hour ago' "$work/audio-files/one.txt"
+  run_single FAKE_SILENT=one.mp3 bash "$s" "$work/audio-files/one.mp3"
+  check "exit 0 without output: exit code not 0, an old one.txt does not count" test "$rc" -ne 0
+  check "says so" out_has "ended without writing"
+  rm -rf "$work"
+  if [[ "$(id -u)" -ne 0 ]]; then
+    new_sandbox; chmod a-w "$work/audio-files"
+    run_single bash "$s" "$work/audio-files/one.mp3"
+    check "folder not writable: exit code not 0" test "$rc" -ne 0
+    check "says how to fix it" out_has "sudo chown"
+    check "docker not started" test "$(log_count 'run ')" -eq 0
+    chmod u+w "$work/audio-files"; rm -rf "$work"
+  fi
+}
 
 [[ "$which" == sh || "$which" == all ]] && run_suite sh
+[[ "$which" == single || "$which" == all ]] && single_suite
 
 if [[ "$which" == ps1 || "$which" == all ]]; then
   if command -v pwsh > /dev/null 2>&1; then
